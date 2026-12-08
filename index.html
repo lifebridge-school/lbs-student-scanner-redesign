@@ -76,7 +76,6 @@ button.primary,button.secondary{border:0;border-radius:13px;padding:14px 18px;fo
        "\n\nThe attendance has been recorded successfully. Thank you.","success");
 
      // Speak the confirmation and keep the scanner paused until the message finishes.
-     // The fallback timer handles browsers/devices without working speech synthesis.
      let confirmationFinished=false;
      let confirmationFallback;
      const finishConfirmation=()=>{
@@ -86,18 +85,41 @@ button.primary,button.secondary{border:0;border-radius:13px;padding:14px 18px;fo
        processing=false;scanLocked=false;$("startButton").disabled=false;
        if(autoResume)setTimeout(()=>{if(autoResume&&!scanning&&!processing)startCamera();},250);
      };
-     confirmationFallback=setTimeout(finishConfirmation,5000);
+     confirmationFallback=setTimeout(finishConfirmation,7000);
      if("speechSynthesis" in window && "SpeechSynthesisUtterance" in window){
        try{
-         window.speechSynthesis.cancel();
-         const message=new SpeechSynthesisUtterance("The attendance has been recorded successfully. Thank you.");
-         message.lang="en-US";
-         message.rate=0.95;
-         message.pitch=1;
-         message.volume=1;
-         message.onend=finishConfirmation;
-         message.onerror=finishConfirmation;
-         window.speechSynthesis.speak(message);
+         const speakConfirmation=()=>{
+           if(confirmationFinished)return;
+           const message=new SpeechSynthesisUtterance("The attendance has been recorded successfully. Thank you.");
+           message.lang="en-US";
+           message.rate=0.95;
+           message.pitch=1;
+           message.volume=1;
+           message.onend=finishConfirmation;
+           message.onerror=finishConfirmation;
+           window.speechSynthesis.cancel();
+           window.speechSynthesis.speak(message);
+         };
+         // Some devices populate their available voices shortly after page load.
+         if(window.speechSynthesis.getVoices().length){
+           speakConfirmation();
+         }else{
+           let voiceWaitFinished=false;
+           const voiceWait=setTimeout(()=>{
+             if(voiceWaitFinished)return;
+             voiceWaitFinished=true;
+             window.speechSynthesis.removeEventListener("voiceschanged",onVoicesReady);
+             speakConfirmation();
+           },700);
+           const onVoicesReady=()=>{
+             if(voiceWaitFinished)return;
+             voiceWaitFinished=true;
+             clearTimeout(voiceWait);
+             window.speechSynthesis.removeEventListener("voiceschanged",onVoicesReady);
+             speakConfirmation();
+           };
+           window.speechSynthesis.addEventListener("voiceschanged",onVoicesReady);
+         }
        }catch(e){finishConfirmation();}
      }else{
        finishConfirmation();
@@ -109,5 +131,19 @@ button.primary,button.secondary{border:0;border-radius:13px;padding:14px 18px;fo
    }
  }
  async function onScanSuccess(decodedText){if(scanLocked||processing)return;await submitScan(decodedText);}
- $("startButton").addEventListener("click",()=>{autoResume=true;startCamera();});$("stopButton").addEventListener("click",async()=>{await stopCamera();showResult("Scanning stopped. Your selected action remains "+(selectedEvent==="IN"?"CHECK IN":"CHECK OUT")+".");});$("logoutButton").addEventListener("click",async()=>{autoResume=false;await stopCamera();if(resultUnsubscribe){resultUnsubscribe();resultUnsubscribe=null;}await signOut(auth);});
+ function unlockSpeechAudio(){
+  if(!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window))return;
+  try{
+    // Prime the browser's speech engine directly from the teacher's button tap.
+    // Some mobile browsers block speech started only after an asynchronous request.
+    const primer=new SpeechSynthesisUtterance(" ");
+    primer.lang="en-US";
+    primer.volume=0;
+    primer.rate=1;
+    window.speechSynthesis.speak(primer);
+    primer.onstart=()=>{try{window.speechSynthesis.cancel();}catch(e){}};
+    setTimeout(()=>{try{if(window.speechSynthesis.speaking)window.speechSynthesis.cancel();}catch(e){}},250);
+  }catch(e){}
+}
+$("startButton").addEventListener("click",()=>{autoResume=true;unlockSpeechAudio();startCamera();});$("stopButton").addEventListener("click",async()=>{await stopCamera();showResult("Scanning stopped. Your selected action remains "+(selectedEvent==="IN"?"CHECK IN":"CHECK OUT")+".");});$("logoutButton").addEventListener("click",async()=>{autoResume=false;await stopCamera();if(resultUnsubscribe){resultUnsubscribe();resultUnsubscribe=null;}await signOut(auth);});
 </script></body></html>
