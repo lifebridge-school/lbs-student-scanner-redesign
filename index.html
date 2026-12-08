@@ -71,11 +71,37 @@ button.primary,button.secondary{border:0;border-radius:13px;padding:14px 18px;fo
 
      // Submission is complete once Firestore accepts the queue item.
      // Attendance processing and Telegram notifications continue in the backend.
-     showResult("SCAN SUBMITTED SUCCESSFULLY!\n\nStudent ID: "+studentId+
+     showResult("THE ATTENDANCE HAS BEEN RECORDED SUCCESSFULLY!\n\nStudent ID: "+studentId+
        "\nAction: "+(selectedEvent==="IN"?"CHECK IN":"CHECK OUT")+
-       "\n\nReady for the next student.","success");
-     processing=false;scanLocked=false;$("startButton").disabled=false;
-     if(autoResume)setTimeout(()=>{if(autoResume&&!scanning)startCamera();},500);
+       "\n\nThe attendance has been recorded successfully. Thank you.","success");
+
+     // Speak the confirmation and keep the scanner paused until the message finishes.
+     // The fallback timer handles browsers/devices without working speech synthesis.
+     let confirmationFinished=false;
+     let confirmationFallback;
+     const finishConfirmation=()=>{
+       if(confirmationFinished)return;
+       confirmationFinished=true;
+       clearTimeout(confirmationFallback);
+       processing=false;scanLocked=false;$("startButton").disabled=false;
+       if(autoResume)setTimeout(()=>{if(autoResume&&!scanning&&!processing)startCamera();},250);
+     };
+     confirmationFallback=setTimeout(finishConfirmation,5000);
+     if("speechSynthesis" in window && "SpeechSynthesisUtterance" in window){
+       try{
+         window.speechSynthesis.cancel();
+         const message=new SpeechSynthesisUtterance("The attendance has been recorded successfully. Thank you.");
+         message.lang="en-US";
+         message.rate=0.95;
+         message.pitch=1;
+         message.volume=1;
+         message.onend=finishConfirmation;
+         message.onerror=finishConfirmation;
+         window.speechSynthesis.speak(message);
+       }catch(e){finishConfirmation();}
+     }else{
+       finishConfirmation();
+     }
    }catch(e){
      processing=false;scanLocked=false;$("startButton").disabled=false;
      showResult("SCAN SUBMISSION FAILED\n"+(e.message||e),"error");
