@@ -52,18 +52,53 @@ button.primary,button.secondary{border:0;border-radius:13px;padding:14px 18px;fo
  setInterval(()=>{if(currentUser)updateGreeting();},30000);
  async function stopCamera(){autoResume=false;if(scanner&&scanning){try{await scanner.stop();}catch(e){}}scanning=false;$("stopButton").classList.add("hidden");$("startButton").classList.remove("hidden");$("startButton").disabled=false;}
  async function startCamera(){if(!currentUser){showResult("Please sign in first.","error");return;}if(scanning||processing)return;if(typeof Html5Qrcode==="undefined"){showResult("QR scanner library did not load. Check your internet connection.","error");return;}$("startButton").disabled=true;$("nextScanButton").classList.add("hidden");try{if(!scanner)scanner=new Html5Qrcode("reader");const cams=await Html5Qrcode.getCameras();if(!cams||!cams.length)throw new Error("No camera was found.");const cam=cams.find(c=>/back|rear|environment/i.test(c.label))||cams[0];await scanner.start(cam.id,{fps:10,qrbox:{width:230,height:230}},onScanSuccess);scanning=true;$("stopButton").classList.remove("hidden");$("startButton").classList.add("hidden");$("startButton").disabled=false;showResult("Camera ready. Selected action: "+(selectedEvent==="IN"?"CHECK IN":"CHECK OUT")+". Scan one student QR code.");}catch(e){scanning=false;$("startButton").classList.remove("hidden");$("startButton").disabled=false;showResult("CAMERA ERROR\n"+(e.message||e),"error");}}
+
  function speakScanConfirmation(eventCode){
-   if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined')return;
-   try{
-     window.speechSynthesis.cancel();
-     const message=eventCode==='IN'?'Check-in successful!':'Check-out successful!';
-     const utterance=new SpeechSynthesisUtterance(message);
-     utterance.lang='en-US';
-     utterance.rate=0.95;
-     utterance.pitch=1;
-     window.speechSynthesis.speak(utterance);
-   }catch(error){console.warn('Voice confirmation is unavailable:',error);}
+   if(!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) return;
+
+   // Use the same browser speech-synthesis method as the earlier version
+   // that successfully played on the teacher's phone.
+   const phrase = eventCode === "IN"
+     ? "Check-in successful!"
+     : "Check-out successful!";
+
+   try {
+     const speak = () => {
+       try {
+         window.speechSynthesis.cancel();
+         const message = new SpeechSynthesisUtterance(phrase);
+         message.lang = "en-US";
+         message.rate = 0.95;
+         message.pitch = 1;
+         message.volume = 1;
+         window.speechSynthesis.speak(message);
+       } catch (error) {
+         console.warn("Voice confirmation could not be spoken:", error);
+       }
+     };
+
+     // Wait briefly for mobile browsers to populate their speech voices.
+     const voices = window.speechSynthesis.getVoices();
+     if (voices && voices.length > 0) {
+       speak();
+     } else {
+       let finished = false;
+       const finishWaiting = () => {
+         if (finished) return;
+         finished = true;
+         clearTimeout(waitTimer);
+         window.speechSynthesis.removeEventListener("voiceschanged", onVoicesChanged);
+         speak();
+       };
+       const onVoicesChanged = () => finishWaiting();
+       const waitTimer = setTimeout(finishWaiting, 700);
+       window.speechSynthesis.addEventListener("voiceschanged", onVoicesChanged);
+     }
+   } catch (error) {
+     console.warn("Voice confirmation is unavailable:", error);
+   }
  }
+
  function watchResult(scanId,studentId,eventCode){if(resultUnsubscribe)resultUnsubscribe();resultUnsubscribe=onSnapshot(doc(db,"scanResults",scanId),snapshot=>{if(!snapshot.exists())return;const r=snapshot.data();const status=String(r.attendanceStatus||"WAITING");if(status==="WAITING"){showResult("SCAN RECEIVED\nStudent ID: "+studentId+"\nAction: "+(eventCode==="IN"?"CHECK IN":"CHECK OUT")+"\n\nWaiting for the school attendance system to process this scan...");return;}const ok=status==="ACCEPTED"||status==="Saved";const notification=String(r.notificationStatus||"Not reported");const guardianLine=notification==="Sent"?"Guardian message sent successfully.":"Guardian notification: "+notification;const title=ok?"SCAN SUBMITTED — ATTENDANCE SAVED":"SCAN NOT ACCEPTED";const detail=ok?title+"\n\nStudent: "+(r.studentName||studentId)+"\nStudent ID: "+studentId+"\nAction: "+(eventCode==="IN"?"CHECK IN":"CHECK OUT")+"\n\n"+guardianLine+"\n\nScan the next student.":title+"\n\nStudent ID: "+studentId+"\nAction: "+(eventCode==="IN"?"CHECK IN":"CHECK OUT")+"\nResult: "+status+"\n\nPlease check this scan before continuing.";showResult(detail,ok?"success":"error");if(resultUnsubscribe){resultUnsubscribe();resultUnsubscribe=null;}processing=false;scanLocked=false;$("startButton").disabled=false;if(autoResume){setTimeout(()=>{if(autoResume&&!scanning)startCamera();},1200);}},error=>{showResult("Could not read the processing result: "+error.message+"\nPlease contact the administrator before scanning this student again.","error");processing=false;scanLocked=false;$("startButton").disabled=false;});}
  async function submitScan(raw){
    if(processing||!currentUser)return;
