@@ -31,7 +31,7 @@ button.primary,button.secondary{border:0;border-radius:13px;padding:14px 18px;fo
  <div class="section-label">Choose attendance action</div>
  <div class="actions"><button class="action in selected" id="checkInButton" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 17l5-5-5-5M15 12H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/></svg><strong>CHECK IN</strong></button><button class="action out" id="checkOutButton" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 7l5 5-5 5M9 12h10"/><path d="M12 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6"/></svg><strong>CHECK OUT</strong></button></div>
  <p class="action-hint" id="actionHint">Check In is selected. Scan the student's ID card.</p>
- <div class="scanner-card"><div class="scanner-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 8h3v3H7zM14 8h3v3h-3zM7 14h3v3H7zM14 14h3v3h-3z"/></svg></div><h2 class="scanner-title">Ready to scan student ID</h2><p class="scanner-copy">Scan one student at a time. After each scan, check the confirmation and press NEXT SCAN when you are ready.</p><button class="primary full" id="startButton">START SCANNING</button><button class="primary full hidden" id="nextScanButton">NEXT SCAN</button><button class="secondary full hidden" id="stopButton">STOP SCANNING</button><div id="reader"></div></div>
+ <div class="scanner-card"><div class="scanner-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 8h3v3H7zM14 8h3v3h-3zM7 14h3v3H7zM14 14h3v3h-3z"/></svg></div><h2 class="scanner-title">Ready to scan student ID</h2><p class="scanner-copy">Scan one student at a time. After each scan, check the confirmation and press NEXT SCAN when you are ready.</p><button class="primary full" id="startButton">START SCANNING</button><button class="secondary full hidden" id="playConfirmationButton">PLAY CONFIRMATION</button><button class="primary full hidden" id="nextScanButton">NEXT SCAN</button><button class="secondary full hidden" id="stopButton">STOP SCANNING</button><div id="reader"></div></div>
  <div id="result">Choose Check In or Check Out, then start scanning.</div><div class="status-line"><span class="status-dot"></span> Attendance system ready</div>
 </section><div class="footer">Life Bridge International Language School · Campus 1</div>
 </main>
@@ -139,6 +139,7 @@ button.primary,button.secondary{border:0;border-radius:13px;padding:14px 18px;fo
      $("stopButton").classList.add("hidden");
      $("startButton").classList.add("hidden");
      $("nextScanButton").classList.remove("hidden");
+     $("playConfirmationButton").classList.remove("hidden");
      showResult("SCAN SUBMITTED SUCCESSFULLY!\n\nStudent ID: "+studentId+
        "\nAction: "+(selectedEvent==="IN"?"CHECK IN":"CHECK OUT")+
        "\n\nPlease check this student's information. When you are ready, press NEXT SCAN.","success");
@@ -149,6 +150,7 @@ button.primary,button.secondary{border:0;border-radius:13px;padding:14px 18px;fo
      autoResume=false;
      processing=false;scanLocked=false;
      $("stopButton").classList.add("hidden");
+     $("playConfirmationButton").classList.add("hidden");
      $("nextScanButton").classList.add("hidden");
      $("startButton").classList.remove("hidden");
      $("startButton").disabled=false;
@@ -156,5 +158,6 @@ button.primary,button.secondary{border:0;border-radius:13px;padding:14px 18px;fo
    }
  }
  async function onScanSuccess(decodedText){if(scanLocked||processing)return;await submitScan(decodedText);}
- $("startButton").addEventListener("click",()=>{autoResume=false;prepareVoiceAudio();startCamera();});$("nextScanButton").addEventListener("click",()=>{if(processing||scanning)return;$("nextScanButton").classList.add("hidden");startCamera();});$("stopButton").addEventListener("click",async()=>{await stopCamera();showResult("Scanning stopped. Your selected action remains "+(selectedEvent==="IN"?"CHECK IN":"CHECK OUT")+".");});$("logoutButton").addEventListener("click",async()=>{autoResume=false;await stopCamera();if(resultUnsubscribe){resultUnsubscribe();resultUnsubscribe=null;}await signOut(auth);});
+ $("startButton").addEventListener("click",()=>{autoResume=false;prepareVoiceAudio();startCamera();});
+ $("playConfirmationButton").addEventListener("click",()=>{speakScanConfirmation(selectedEvent);});$("nextScanButton").addEventListener("click",()=>{if(processing||scanning)return;$("playConfirmationButton").classList.add("hidden");$("nextScanButton").classList.add("hidden");startCamera();});$("stopButton").addEventListener("click",async()=>{await stopCamera();showResult("Scanning stopped. Your selected action remains "+(selectedEvent==="IN"?"CHECK IN":"CHECK OUT")+".");});$("logoutButton").addEventListener("click",async()=>{autoResume=false;await stopCamera();if(resultUnsubscribe){resultUnsubscribe();resultUnsubscribe=null;}await signOut(auth);});
 </script></body></html>
